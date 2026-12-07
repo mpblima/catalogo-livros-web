@@ -106,7 +106,9 @@ export function BookEditor({
   lookupRef.current = lookup;
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
-  const customCategory = useRef(Boolean(book.category));
+  const customCategory = useRef(
+    Boolean(book.category) && !/(^|\/)a_classificar(\/|$)/.test(book.category),
+  );
   const hasClassificationInput = Boolean(
     book.title ||
       book.metadata.subtitle ||
@@ -121,6 +123,7 @@ export function BookEditor({
           `${book.title} ${book.metadata.subtitle || ""}`,
           `${book.metadata.subject || ""} ${book.metadata.keywords || ""} ${book.summary}`,
           book.kind,
+          book.filename,
         )
       : book.category;
   useEffect(
@@ -158,6 +161,7 @@ export function BookEditor({
                 `${found.title} ${found.metadata.subtitle || ""}`,
                 `${found.metadata.subject || ""} ${found.metadata.keywords || ""} ${found.summary}`,
                 current.kind,
+                current.filename,
               )
             : current.category,
         metadata: { ...current.metadata, ...found.metadata },
@@ -219,6 +223,7 @@ export function BookEditor({
               `${book.title} ${book.metadata.subtitle || ""}`,
               `${book.metadata.subject || ""} ${book.metadata.keywords || ""} ${book.summary}`,
               book.kind,
+              book.filename,
             )
           : book.category;
       const known = Object.fromEntries(

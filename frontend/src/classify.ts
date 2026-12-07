@@ -27,14 +27,37 @@ const snake = (s: string) =>
   fold(s)
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "") || "sem_nome";
+function inferredCategory(title: string, subject: string) {
+  const text = fold(`${title} ${subject}`);
+  const topics: [string, string][] = [
+    ["history|historia|historical|civilizacao|civilization|guerra|war|politic|politica|democrac|comunismo|revolucao", "Conhecimentos Gerais/História e política"],
+    ["religio|religion|biblia|bible|christian|teologia|theolog|devocional|spiritual", "Religião e Espiritualidade"],
+    ["novel|romance|ficcao|fiction|poesia|poetry|literatura|literature|conto|poem", "Literatura/Ficção e poesia"],
+    ["matemat|math|algebra|calculus|calculo|geometry|geometria", "Matemática e Estatística/Fundamentos"],
+    ["biology|biologia|genetic|genetica|anatomy|anatomia|medicine|medicina|health|saude", "Ciências da Saúde e Biologia"],
+    ["physics|fisica|chemistry|quimica|astronomy|astronomia|science|ciencia", "Ciências/Fundamentos"],
+    ["econom|finance|financas|invest|business|negocio|management|gestao|marketing|sales|vendas", "Gestão e Negócios"],
+    ["learn|learning|education|educacao|teaching|ensino|study|estudo|language|idioma|english|ingles", "Educação e Idiomas"],
+    ["cook|cooking|culinaria|recipe|receita|food|comida", "Conhecimentos Gerais/Culinária"],
+    ["music|musica|guitar|guitarra|piano|song|cancao", "Artes e Música"],
+    ["psycholog|psicolog|relationship|relacionamento|parent|familia|mindfulness|habits|habitos", "Desenvolvimento Pessoal"],
+    ["law|legal|direito|juridic|contrato|constitution|constituicao", "Direito"],
+  ];
+  const found = topics.find(([pattern]) => new RegExp(pattern).test(text));
+  if (found) return found[1].split("/").map((part) => aliases[part] || snake(part)).join("/");
+  const label = title.trim() || subject.trim();
+  let leaf = snake(label).slice(0, 80).replace(/_+$/g, "") || "leitura";
+  return `conhecimentos_gerais/${leaf}`;
+}
 // Rules and ordering mirror the desktop CategoryClassifier.
 export function classify(
   title: string,
   subject: string,
   kind: "physical" | "digital" = "physical",
+  filename = "",
 ) {
   const root = kind === "digital" ? "livros_digitais" : "livros_fisicos";
-  const actual = fold(title);
+  const actual = fold(`${title} ${filename.replace(/_/g, " ")}`);
   let category = "";
   const extra = [
     ["\\brust\\b", "programacao/rust"],
@@ -104,7 +127,7 @@ export function classify(
           fold(subject),
         )
           ? "Conhecimentos Gerais/" + subject.split(/[;,]/)[0]
-          : "a_classificar";
+          : inferredCategory(`${title} ${filename}`, subject);
     }
   }
   if (category === "Programação/Python" || category === "Programação/Java") {

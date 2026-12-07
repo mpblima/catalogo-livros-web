@@ -68,6 +68,54 @@ func readBook(row pgx.Row) (Book, error) {
 	err := row.Scan(&b.ID, &b.Title, &b.Kind, &b.Format, &b.Path, &b.Filename, &b.Category, &b.Metadata, &b.Summary, &b.CoverURL, &b.Favorite, &b.Reading, &b.Version)
 	return b, err
 }
+func inferredCategory(title, filename, subject string) string {
+	text := norm.NFD.String(strings.ToLower(title + " " + filename + " " + subject))
+	text = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, text)
+	topics := []struct{ terms, category string }{
+		{"rust,kotlin,tauri,abap,terraform,python,java,javascript,typescript,programming,programacao,software", "programacao"},
+		{"history,historia,war,guerra,politic,politica,democracy,democracia,comunism,comunismo,revolucao", "conhecimentos_gerais/historia_e_politica"},
+		{"religion,religiao,bible,biblia,theolog,teolog,christian,cristian,devocional,spiritual,espiritual", "religiao_e_espiritualidade"},
+		{"novel,romance,fiction,ficcao,poetry,poesia,literature,literatura,conto,poem", "literatura/ficcao_e_poesia"},
+		{"math,matemat,algebra,calculus,calculo,geometry,geometria", "matematica_e_estatistica/fundamentos"},
+		{"biology,biologia,genetic,genetica,medicine,medicina,health,saude,anatomy,anatomia", "ciencias_da_saude_e_biologia"},
+		{"physics,fisica,chemistry,quimica,astronomy,astronomia,science,ciencia", "ciencias/fundamentos"},
+		{"econom,finance,financ,invest,business,negocio,management,gestao,marketing,sales,vendas", "gestao_e_negocios"},
+		{"education,educacao,teaching,ensino,learning,study,estudo,language,idioma,english,ingles", "educacao_e_idiomas"},
+		{"cook,culinaria,recipe,receita,food,comida", "conhecimentos_gerais/culinaria"},
+		{"music,musica,guitar,guitarra,piano,song,cancao", "artes_e_musica"},
+		{"psycholog,psicolog,relationship,relacionamento,parent,familia,mindfulness,habits,habitos", "desenvolvimento_pessoal"},
+		{"law,legal,direito,juridic,contrato,constitution,constituicao", "direito"},
+	}
+	for _, topic := range topics {
+		for _, term := range strings.Split(topic.terms, ",") {
+			if strings.Contains(text, term) {
+				return topic.category
+			}
+		}
+	}
+	leaf := strings.Builder{}
+	underscore := false
+	for _, r := range text {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			if underscore && leaf.Len() > 0 {
+				leaf.WriteByte('_')
+			}
+			leaf.WriteRune(r)
+			underscore = false
+		} else {
+			underscore = true
+		}
+		if leaf.Len() >= 80 {
+			break
+		}
+	}
+	return "conhecimentos_gerais/" + strings.Trim(leaf.String(), "_")
+}
 func validateBook(b *Book) error {
 	b.Title = strings.TrimSpace(b.Title)
 	if b.Title == "" || len(b.Title) > 500 {
@@ -78,6 +126,17 @@ func validateBook(b *Book) error {
 	}
 	if b.Metadata == nil {
 		b.Metadata = map[string]any{}
+	}
+	category := strings.Trim(strings.TrimSpace(b.Category), "/")
+	if category == "" || strings.Contains("/"+category+"/", "/a_classificar/") {
+		subject := strings.Join([]string{textValue(b.Metadata["subject"]), textValue(b.Metadata["keywords"]), b.Summary}, " ")
+		root := "livros_fisicos"
+		if b.Kind == "digital" {
+			root = "livros_digitais"
+		}
+		b.Category = root + "/" + inferredCategory(b.Title, b.Filename, subject)
+	} else {
+		b.Category = category
 	}
 	if len(b.Path) > 4000 || len(b.Summary) > 100000 || len(b.Category) > 1000 {
 		return problem(400, "Campos excedem o tamanho permitido.")
